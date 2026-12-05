@@ -18,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Set;
 
 import com.google.gson.FieldNamingPolicy;
 import com.google.gson.Gson;
@@ -79,5 +80,24 @@ public class CrossReferenceTest
         github.setCache(new PersistentCache(workDir.getEmptyPathDir()));
         List<CrossReference> crossReferences = github.issueCrossReferences("jetty", "jetty.project", 10330);
         assertNotNull(crossReferences);
+    }
+
+    @Test
+    public void testLoadClosingIssues()
+    {
+        // the issue from another repo is dropped
+        String closes = """
+            {"data":{"repository":{"nameWithOwner":"jetty/jetty.project","pullRequest":{"closingIssuesReferences":{"nodes":[
+              {"number":13263,"repository":{"nameWithOwner":"jetty/jetty.project"}},
+              {"number":13280,"repository":{"nameWithOwner":"jetty/jetty.project"}},
+              {"number":42,"repository":{"nameWithOwner":"jetty/jetty.website"}}]}}}}}
+            """;
+        assertEquals(Set.of(13263, 13280), GitHubApi.loadClosingIssues(closes));
+
+        // this number is an issue, not a PR
+        String notPr = """
+            {"data":{"repository":{"pullRequest":null}},"errors":[{"type":"NOT_FOUND"}]}
+            """;
+        assertEquals(Set.of(), GitHubApi.loadClosingIssues(notPr));
     }
 }

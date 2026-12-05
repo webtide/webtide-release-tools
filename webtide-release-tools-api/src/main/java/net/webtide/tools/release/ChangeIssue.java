@@ -29,10 +29,17 @@ public class ChangeIssue extends ChangeRef
     private Set<Integer> referencedIssues = new HashSet<>();
     private Set<String> commits = new HashSet<>();
     private Set<String> labels = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+    // issues this PR closes, according to GitHub
+    private Set<Integer> closes = new HashSet<>();
 
     public ChangeIssue(int num)
     {
         this.num = num;
+    }
+
+    public Set<Integer> getCloses()
+    {
+        return closes;
     }
 
     public void addCommit(String commitId)

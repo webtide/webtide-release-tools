@@ -20,7 +20,9 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 import com.google.common.base.Strings;
 import com.google.gson.FieldNamingPolicy;
@@ -57,8 +59,18 @@ public class Config
     protected boolean includeDependencyChanges = false;
     // output path to generate changelog details
     protected Path outputPath;
-    // types of output
-    protected List<WriteOutput.Type> outputTypes = new ArrayList<>();
+    // output types, a set because the config file and the goal can ask for the same one
+    protected Set<WriteOutput.Type> outputTypes = new LinkedHashSet<>();
+    // release tag prefix, used to find the previous release tag when none is given
+    protected String releaseTagPrefix = "jetty-";
+    // bot accounts (GitHub login or name), their commits are skipped
+    protected List<String> botAuthors = new ArrayList<>(List.of("dependabot[bot]", "dependabot-preview[bot]", "github-actions[bot]"));
+    // sections of changelog.md and the tag message, in order: the first label match wins, a section with no labels takes the rest
+    protected List<Category> categories = new ArrayList<>(Category.DEFAULTS);
+    // the section CVEs go in
+    protected String cveCategory = "Security";
+    // optional file listing the CVEs fixed in this release, one "CVE-YYYY-NNNN - description" per line
+    protected Path cveFile;
 
     public static Config loadConfig(Path path) throws IOException
     {
@@ -112,6 +124,7 @@ public class Config
         config.setRefVersionCurrent(args.getOrDefault("ref_version_current", config.getRefVersionCurrent()));
         config.setOutputPath(args.getPath("output_path", config.getOutputPath()));
         config.setIncludeDependencyChanges(args.getBoolean("includeDependencyChanges", false));
+        config.setCveFile(args.getPath("cve_file", config.getCveFile()));
 
         return config;
     }
@@ -196,12 +209,12 @@ public class Config
         this.outputPath = outputPath;
     }
 
-    public List<WriteOutput.Type> getOutputTypes()
+    public Set<WriteOutput.Type> getOutputTypes()
     {
         return outputTypes;
     }
 
-    public void setOutputTypes(List<WriteOutput.Type> outputTypes)
+    public void setOutputTypes(Set<WriteOutput.Type> outputTypes)
     {
         this.outputTypes = outputTypes;
     }
@@ -244,5 +257,65 @@ public class Config
     public void setIncludeDependencyChanges(boolean includeDependencyChanges)
     {
         this.includeDependencyChanges = includeDependencyChanges;
+    }
+
+    public String getReleaseTagPrefix()
+    {
+        return releaseTagPrefix;
+    }
+
+    /**
+     * The version as VERSION.txt writes it: jetty-12.0.40 becomes 12.0.40.
+     */
+    public String bareVersion(String version)
+    {
+        if (version != null && releaseTagPrefix != null && version.startsWith(releaseTagPrefix))
+            return version.substring(releaseTagPrefix.length());
+        return version;
+    }
+
+    public void setReleaseTagPrefix(String releaseTagPrefix)
+    {
+        this.releaseTagPrefix = releaseTagPrefix;
+    }
+
+    public List<String> getBotAuthors()
+    {
+        return botAuthors;
+    }
+
+    public void setBotAuthors(List<String> botAuthors)
+    {
+        this.botAuthors = botAuthors;
+    }
+
+    public List<Category> getCategories()
+    {
+        return categories;
+    }
+
+    public void setCategories(List<Category> categories)
+    {
+        this.categories = categories;
+    }
+
+    public String getCveCategory()
+    {
+        return cveCategory;
+    }
+
+    public void setCveCategory(String cveCategory)
+    {
+        this.cveCategory = cveCategory;
+    }
+
+    public Path getCveFile()
+    {
+        return cveFile;
+    }
+
+    public void setCveFile(Path cveFile)
+    {
+        this.cveFile = cveFile;
     }
 }

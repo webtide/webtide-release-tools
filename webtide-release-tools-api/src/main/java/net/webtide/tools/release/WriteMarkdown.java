@@ -18,15 +18,18 @@ import java.io.PrintWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
+
+import com.google.common.collect.Lists;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
+/**
+ * Writes changelog.md, the text of the GitHub release, grouped by category.
+ */
 public class WriteMarkdown implements WriteOutput
 {
     public static String FILENAME = "changelog.md";
@@ -44,7 +47,7 @@ public class WriteMarkdown implements WriteOutput
                 .toList();
 
             // Collect list of community member participation
-            Set<String> community = new HashSet<>();
+            Set<String> community = new TreeSet<>();
             for (Change change : relevantChanges)
             {
                 for (Author author : change.getAuthors())
@@ -64,43 +67,37 @@ public class WriteMarkdown implements WriteOutput
                 out.println();
             }
 
-            // resolve titles, ids, etc ....
-            writeSection(out, "# Changelog", relevantChanges.stream().filter((c) ->
-                !c.hasLabel("dependencies")));
+            // changelog.md lists the newest first
+            List<Change> listed = Lists.reverse(changeMetadata.listedChanges());
+            changeMetadata.sections(listed, cve -> "+ " + cve.id() + " - " + cve.description(), WriteMarkdown::line)
+                .forEach((title, lines) -> writeSection(out, "## " + title, lines));
 
             if (changeMetadata.config().isIncludeDependencyChanges())
             {
                 // Write out a filtered dependabot "Bump <dep> from <oldver> to <newver>" detail
-                writeSection(out, "# Dependencies", relevantChanges.stream()
-                    .filter((c) -> c.hasLabel("dependencies"))
+                writeSection(out, "## Dependencies", relevantChanges.stream()
+                    .filter(Change::isDependency)
                     .map(new Dependencies.BumpFromToSimplifier())
                     .sorted(new Dependencies.BumpToComparator())
                     .filter(new Dependencies.BumpDistinct())
-                );
+                    .map(WriteMarkdown::line)
+                    .toList());
             }
         }
     }
 
-    private void writeSection(PrintWriter out, String sectionName, Stream<Change> changesStream)
+    private static String line(Change change)
     {
-        List<Change> changes = changesStream.toList();
-        if (!changes.isEmpty())
-        {
-            out.println();
-            out.println(sectionName);
-            out.println();
+        return String.format("+ #%d - %s%s", change.getRefNumber(), change.getRefTitle(), change.communitySuffix());
+    }
 
-            for (Change change : changes)
-            {
-                out.printf("+ #%d - ", change.getRefNumber());
-                out.print(change.getRefTitle());
-                Set<String> authors = change.getAuthors().stream().filter(Predicate.not(Author::committer)).map(Author::toNiceName).collect(Collectors.toSet());
-                if (!authors.isEmpty())
-                {
-                    out.printf(" (%s)", String.join(", ", authors));
-                }
-                out.print("\n");
-            }
-        }
+    private void writeSection(PrintWriter out, String heading, List<String> lines)
+    {
+        if (lines.isEmpty())
+            return;
+        out.println();
+        out.println(heading);
+        out.println();
+        lines.forEach(out::println);
     }
 }

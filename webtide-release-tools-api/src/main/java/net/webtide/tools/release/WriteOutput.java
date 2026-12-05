@@ -19,7 +19,10 @@ public interface WriteOutput
     enum Type
     {
         MARKDOWN(WriteMarkdown.class),
-        VERSION_TXT(WriteVersionTagText.class);
+        // the git tag message (version-tag.txt)
+        VERSION_TXT(WriteVersionTagText.class),
+        // the section added to VERSION.txt (version-entry.txt)
+        VERSION_ENTRY(WriteVersionEntry.class);
 
         private final Class<? extends WriteOutput> type;
 

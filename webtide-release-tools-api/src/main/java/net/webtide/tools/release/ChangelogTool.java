@@ -31,6 +31,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import com.google.common.base.Strings;
@@ -53,6 +55,7 @@ import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.LogCommand;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.errors.MissingObjectException;
+import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.PersonIdent;
 import org.eclipse.jgit.lib.Ref;
@@ -75,9 +78,13 @@ public class ChangelogTool implements AutoCloseable
     private final Changelog changelog = new Changelog();
     private final Map<Integer, ChangeIssue> issueMap = new HashMap<>();
     private final Map<String, ChangeCommit> commitMap = new HashMap<>();
+    // commits really in the old..new range (the others came in through issues and PRs)
+    private final Set<String> rangeCommits = new HashSet<>();
     private final List<Predicate<String>> branchExclusion = new ArrayList<>();
     private final List<Predicate<String>> commitPathExclusionFilters = new ArrayList<>();
     private final Set<String> excludedLabels = new HashSet<>();
+    private final Set<String> botAuthors = new HashSet<>();
+    private String releaseTagPrefix = "jetty-";
     private String githubOwner;
     private String githubRepoName;
     private GitHubApi github;
@@ -105,6 +112,10 @@ public class ChangelogTool implements AutoCloseable
         config.getLabelExclusions().forEach(this::addLabelExclusion);
         config.getCommitPathRegexExclusions().forEach(this::addCommitPathRegexExclusion);
         config.getBranchRegexExclusions().forEach(this::addBranchRegexExclusion);
+        releaseTagPrefix = config.getReleaseTagPrefix();
+        // dependency bumps come from bots, so keep bot commits when those are wanted
+        if (!config.isIncludeDependencyChanges())
+            botAuthors.addAll(config.getBotAuthors());
     }
 
     /**
@@ -535,20 +546,103 @@ public class ChangelogTool implements AutoCloseable
 
     private void resolveRelevancy()
     {
+        // keep an issue or PR with at least one commit that isn't skipped, and the issues such a PR closes
+        // (GitHub often doesn't link the merge commit back to the issue)
+        Set<Integer> keep = new HashSet<>();
         for (ChangeIssue issue : issueMap.values())
         {
-            int relevantCommitCount = 0;
-            for (String sha : issue.getCommits())
+            if (issue.getCommits().stream().anyMatch(sha -> !getCommit(sha).isSkipped()))
             {
-                ChangeCommit commit = getCommit(sha);
-                if (!commit.isSkipped())
-                    relevantCommitCount++;
-            }
-            if (relevantCommitCount == 0)
-            {
-                issue.addSkipReason(Skip.NO_RELEVANT_COMMITS);
+                keep.add(issue.getNum());
+                if (!issue.isSkipped())
+                    keep.addAll(issue.getCloses());
             }
         }
+
+        for (ChangeIssue issue : issueMap.values())
+        {
+            if (!keep.contains(issue.getNum()))
+                issue.addSkipReason(Skip.NO_RELEVANT_COMMITS);
+        }
+    }
+
+    private static Set<Integer> resolutions(String title, String body)
+    {
+        return IssueScanner.scanResolutions(Objects.toString(title, "") + "\n" + Objects.toString(body, ""));
+    }
+
+    /**
+     * The issues a commit or PR of this release says it fixes (Fixes #N, or GitHub's closing links).
+     * They win over issues that are only mentioned. Only commits and PRs from the release range
+     * count: an old PR that came in because an issue title mentions it must not pick the issue.
+     */
+    private Set<Integer> declaredRefs(Change change)
+    {
+        Set<Integer> declared = new HashSet<>();
+        if (change.getCommits() != null)
+        {
+            for (Change.RefTitle ref : change.getCommits())
+            {
+                ChangeCommit commit = commitMap.get(ref.getId());
+                if (commit != null && rangeCommits.contains(commit.getSha()))
+                    declared.addAll(resolutions(commit.getTitle(), commit.getBody()));
+            }
+        }
+        if (change.getPullRequests() != null)
+        {
+            for (Change.NumTitle ref : change.getPullRequests())
+            {
+                ChangeIssue pr = issueMap.get(ref.getNumber());
+                if (pr != null && pr.getCommits().stream().anyMatch(rangeCommits::contains))
+                {
+                    declared.addAll(resolutions(pr.getTitle(), pr.getBody()));
+                    declared.addAll(pr.getCloses());
+                }
+            }
+        }
+        return declared;
+    }
+
+    private boolean isBot(Author author)
+    {
+        return botAuthors.contains(author.github()) || botAuthors.contains(author.name());
+    }
+
+    /**
+     * The newest release tag of this branch's line that is older than the current commit, for
+     * example jetty-12.0.39 for jetty-12.0.x. Alpha, beta, RC and .webtide-NN tags don't count.
+     * "Older" means by commit time, not git history: releases are merged back as squashed PRs,
+     * so a release tag is usually not in the history of the next release.
+     */
+    private String findPriorReleaseTag(RevCommit current) throws IOException
+    {
+        Matcher line = Pattern.compile("(\\d+)\\.(\\d+)\\.x").matcher(String.valueOf(branch));
+        if (!line.find())
+            throw new ChangelogException("Unable to guess the release line from branch " + branch + ", set the prior version tag");
+        Pattern releaseTag = Pattern.compile(Pattern.quote(releaseTagPrefix + line.group(1) + "." + line.group(2) + ".") + "(\\d+)");
+
+        String prior = null;
+        int priorPatch = -1;
+        try (RevWalk walk = new RevWalk(repository))
+        {
+            for (Ref ref : repository.getRefDatabase().getRefsByPrefix(Constants.R_TAGS))
+            {
+                String name = Repository.shortenRefName(ref.getName());
+                Matcher matcher = releaseTag.matcher(name);
+                if (!matcher.matches())
+                    continue;
+                int patch = Integer.parseInt(matcher.group(1));
+                if (patch > priorPatch && walk.parseCommit(ref.getObjectId()).getCommitTime() < current.getCommitTime())
+                {
+                    prior = name;
+                    priorPatch = patch;
+                }
+            }
+        }
+        if (prior == null)
+            throw new ChangelogException("No release tag found before " + current.getId().getName() + " on branch " + branch + ", set the prior version tag");
+        System.out.printf("Prior release tag: %s%n", prior);
+        return prior;
     }
 
     private void resolveChanges()
@@ -570,13 +664,13 @@ public class ChangelogTool implements AutoCloseable
             changelog.add(change);
         }
 
-        changelog.forEach((change) -> change.normalize(IssueType.ISSUE));
+        changelog.forEach((change) -> change.normalize(IssueType.ISSUE, declaredRefs(change)));
     }
 
     private void discoverCommitsInRange() throws IOException, GitAPIException, InterruptedException
     {
-        RevCommit commitOld = findCommitForTag(tagOldVersion);
         RevCommit commitNew = findCommitForCurrent();
+        RevCommit commitOld = findCommitForTag(tagOldVersion != null ? tagOldVersion : findPriorReleaseTag(commitNew));
         LOG.debug("commit log: {} .. {}", commitOld.getId().getName(), commitNew.getId().getName());
 
         int count = 0;
@@ -587,6 +681,7 @@ public class ChangelogTool implements AutoCloseable
         {
             LOG.debug("Found commit: {} - {}", commit.getId().getName(), commit.getShortMessage());
             ChangeCommit changeCommit = getCommit(commit.getId().getName());
+            rangeCommits.add(changeCommit.getSha());
             resolveCommit(changeCommit, commit);
             count++;
         }
@@ -614,6 +709,13 @@ public class ChangelogTool implements AutoCloseable
         if (isMergeCommit(commit))
         {
             changeCommit.addSkipReason(Skip.IS_MERGE_COMMIT);
+        }
+        else if (isBot(author))
+        {
+            // never listed, so don't spend time on the file, branch and PR lookups
+            changeCommit.addSkipReason(Skip.BOT_AUTHOR);
+            changeCommit.setResolved();
+            return;
         }
         else
         {
@@ -782,6 +884,13 @@ public class ChangelogTool implements AutoCloseable
                         issue.addCommit(commit.getSha());
                         ChangeCommit changeCommit = getCommit(commit.getSha());
                         changeCommit.addIssueRef(issue.getNum());
+                    }
+                    // the issues GitHub says this PR closes: finds what the text scan misses (lowercase keywords, issue links)
+                    for (int closed : getGitHubApi().pullRequestClosingIssues(githubOwner, githubRepoName, issue.getNum()))
+                    {
+                        issue.getCloses().add(closed);
+                        issue.addReferencedIssues(Set.of(closed));
+                        getIssue(closed); // so it gets fetched too
                     }
                 }
             }

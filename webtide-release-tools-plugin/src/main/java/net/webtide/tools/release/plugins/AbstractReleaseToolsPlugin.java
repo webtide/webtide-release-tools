@@ -16,8 +16,6 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
 
 import net.webtide.tools.release.ChangeMetadata;
 import net.webtide.tools.release.ChangelogTool;
@@ -51,6 +49,23 @@ public abstract class AbstractReleaseToolsPlugin extends AbstractMojo
     @Parameter(property = "webtide.release.tools.releaseVersion", defaultValue = "${project.version}")
     protected String releaseVersion;
 
+    /**
+     * Optional file listing the CVEs fixed in this release, one "CVE-YYYY-NNNN - description" per line.
+     * The " - FIX: CVE-..." lines waiting at the top of VERSION.txt are read too.
+     */
+    @Parameter(property = "webtide.release.tools.cveFile")
+    private File cveFile;
+
+    /**
+     * The release version as VERSION.txt writes it (no tag prefix). The current tag comes first
+     * when given: releaseVersion defaults to the pom version, and that is already the next
+     * -SNAPSHOT by the time gh-release runs.
+     */
+    protected String projectVersion() throws MojoExecutionException
+    {
+        Config config = buildConfig();
+        return config.bareVersion(config.getRefVersionCurrent() != null ? config.getRefVersionCurrent() : releaseVersion);
+    }
 
     public void doExecute() throws MojoExecutionException
     {
@@ -66,17 +81,7 @@ public abstract class AbstractReleaseToolsPlugin extends AbstractMojo
 
             FS.ensureDirectoryExists(config.getOutputPath());
 
-            String projectVersion = releaseVersion == null ? config.getRefVersionCurrent() : releaseVersion;
-            ZonedDateTime versionDate = tool.getCurrentVersionCommitterWhen();
-            DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd MMMM yyyy");
-            String date = formatter.format(versionDate);
-
-            ChangeMetadata saveRequest = new ChangeMetadata(config,
-                projectVersion,
-                date,
-                tool.getChangelog());
-
-            tool.save(saveRequest);
+            tool.save(ChangeMetadata.of(config, tool, projectVersion()));
         }
         catch (Exception e)
         {
@@ -98,6 +103,8 @@ public abstract class AbstractReleaseToolsPlugin extends AbstractMojo
                 if(gitCacheDir != null) {
                     this.config.setGitCacheDir(gitCacheDir.toPath());
                 }
+                if (cveFile != null)
+                    this.config.setCveFile(cveFile.toPath());
             }
             catch (IOException e)
             {

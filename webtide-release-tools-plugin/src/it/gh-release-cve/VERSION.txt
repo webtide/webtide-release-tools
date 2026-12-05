@@ -1,0 +1,7 @@
+1.0.1 - 01 December 2026
+ - FIX: CVE-2026-12345 - Request smuggling fixed in 1.0.1
+ + 100 Some change
+
+1.0.0 - 01 November 2026
+ - FIX: CVE-2025-11111 - Older CVE fixed in 1.0.0
+ + 50 First change
