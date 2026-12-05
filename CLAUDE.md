@@ -13,8 +13,8 @@ release tags. jetty.project uses the Maven plugin from `build/scripts/release-je
 3. At the very end, when the pom is already on the next `-SNAPSHOT`, `gh-release` writes `target/changelog.md` for the
    GitHub release. It is given the tag with `-Dwebtide.release.tools.refVersionCurrent=<tag>`.
 
-There is a Python copy of this tool in `webtide/claude-plugins` (`plugins/jetty-release-notes`). When you change how it
-behaves, change both.
+There is a separate Python copy of this tool in `webtide/claude-plugins` (`plugins/jetty-release-notes`). The two are not
+kept in sync: change only this repo.
 
 ## Commands
 
