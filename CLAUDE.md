@@ -65,8 +65,9 @@ When no current ref is given, the tool uses the head of the local `branch`. JGit
    `authors.json` by email, else the GitHub login), the issue numbers in the message (`IssueScanner`), the changed
    files, the branches that contain it, and its PRs.
 2. Then it loops until nothing is left to look up. Issues and PRs found in commits are fetched from GitHub. They bring in
-   more commits (PR commits, issue events), more issues (numbers in a title or body) and the issues a PR closes
-   (GraphQL `closingIssuesReferences`, same repo only). So commits from outside the range end up in the maps too.
+   more commits (PR commits, issue events), more issues (any `#N` in a title, but only a closing keyword like
+   `fixes #N` in a body, see `IssueScanner`) and the issues a PR closes (GraphQL `closingIssuesReferences`, same repo
+   only). So commits from outside the range end up in the maps too.
    `rangeCommits` holds the ones really in the range.
 3. Commits and issues collect `Skip` reasons: merge commit, only excluded files, branch of an older line, bot author,
    excluded label, PR not merged or on the wrong base branch, and so on. `resolveRelevancy` drops issues that have no
