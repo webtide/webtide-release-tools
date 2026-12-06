@@ -111,6 +111,19 @@ public class IssueScannerTest
         assertArrayEquals(expected, actual);
     }
 
+    @Test
+    public void testScanResolutions()
+    {
+        assertEquals(Set.of(13263), IssueScanner.scanResolutions("Fixes #13263"));
+        assertEquals(Set.of(13263, 13280), IssueScanner.scanResolutions("fixes #13263, closes: #13280"));
+        assertEquals(Set.of(15161), IssueScanner.scanResolutions("Resolve #15161"));
+        // #100 is only mentioned, it is not fixed here
+        assertEquals(Set.of(13263), IssueScanner.scanResolutions("Follow-up to #100: fixes #13263"));
+        // no #, so 100 is not an issue
+        assertEquals(Set.of(9206), IssueScanner.scanResolutions("Fix 100 continues persistence (#12548)\n\nFix #9206"));
+        assertEquals(Set.of(), IssueScanner.scanResolutions("Use the prefix #1234 and a suffix 5678"));
+    }
+
     private int[] toSortedArray(Set<Integer> hits)
     {
         return hits.stream().mapToInt(Integer::intValue).sorted().toArray();

@@ -62,10 +62,9 @@ public class IssueScanner
         }
 
         Set<Integer> issueNums = new HashSet<>();
-        scanPattern(issueNums, message, "Close[sd] #?([0-9]{3,6})");
-        scanPattern(issueNums, message, "Fixe[sd] #?([0-9]{3,6})");
-        scanPattern(issueNums, message, "Fix #?([0-9]{3,6})");
-        scanPattern(issueNums, message, "Resolve[sd] #?([0-9]{3,6})");
+        // GitHub's closing keywords in any case, with an optional colon: "Fixes #123", "closes: #123", "fix #123".
+        // The # is needed so "Fix 100 continues" is not issue 100, and \b so "prefix #1234" is not a fix.
+        scanPattern(issueNums, message, "(?i)\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\\s+#([0-9]{3,6})");
         return issueNums;
     }
 }

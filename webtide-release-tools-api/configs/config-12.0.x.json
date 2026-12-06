@@ -5,7 +5,12 @@
   "label_exclusions": [
     "test",
     "build",
-    "duplicate"
+    "duplicate",
+    "tests",
+    "reverted",
+    "no-changelog",
+    "skip-changelog",
+    "invalid"
   ],
   "commit_path_regex_exclusions": [
     ".*/src/test/.*",
@@ -15,6 +20,7 @@
     "^Jenkins.*",
     ".*/pom\\.xml$",
     ".*\\.md$",
+    ".*\\.adoc$",
     ".*\\.txt$",
     ".*\\.properties$",
     ".*\\.jpg$",
@@ -26,6 +32,7 @@
   ],
   "output_types": [
     "MARKDOWN",
-    "VERSION_TXT"
+    "VERSION_TXT",
+    "VERSION_ENTRY"
   ]
 }
