@@ -99,8 +99,56 @@ public class VersionTextTest
             12.0.40 - 02 October 2026
              - FIX: CVE-2025-0003 - Older release
             """;
-        assertEquals(List.of(new Cve("CVE-2026-0001", "Pending"), new Cve("CVE-2026-0002", "Already folded")),
-            VersionText.releaseCves(content, "12.0.41"));
+        // 12.0.41 has its section, so the waiting line is for the next release
+        assertEquals(List.of(new Cve("CVE-2026-0002", "Already folded")), VersionText.releaseCves(content, "12.0.41"));
         assertEquals(List.of(new Cve("CVE-2026-0001", "Pending")), VersionText.releaseCves(content, "12.0.42"));
+    }
+
+    @Test
+    public void testSnapshotOfReleasedVersionIsReplaced()
+    {
+        // what release-jetty.sh has when it runs update-version-text
+        String content = """
+            jetty-12.0.41-SNAPSHOT
+
+             - FIX: CVE-2026-1234 - Some DoS
+             - FIX: CVE-2026-9999 - Not in the entry
+
+            12.0.40 - 02 October 2026
+             + 15368 Older change
+            """;
+        assertEquals("""
+            12.0.41 - 02 December 2026
+             - FIX: CVE-2026-1234 - Some DoS
+             + 15900 Fix something
+
+             - FIX: CVE-2026-9999 - Not in the entry
+
+            12.0.40 - 02 October 2026
+             + 15368 Older change
+            """, VersionText.insertSection(content, ENTRY, "12.0.41"));
+    }
+
+    @Test
+    public void testOlderJettyPrefixedHeaders()
+    {
+        // 10.0.x and 11.0.x only have headers like these
+        String content = """
+            jetty-12.0.41-SNAPSHOT
+
+            jetty-12.0.40 - 02 October 2026
+             - FIX: CVE-2025-0003 - Older release
+             + 15368 Older change
+
+            jetty-12.0.39 - 01 September 2026
+             + 15000 Even older
+            """;
+        String updated = VersionText.insertSection(content, ENTRY, "12.0.41");
+        assertEquals(ENTRY + "\n" + content.substring(content.indexOf("jetty-12.0.40")), updated);
+        assertEquals(List.of(), VersionText.releaseCves(content, "12.0.41"));
+        assertEquals(List.of(new Cve("CVE-2025-0003", "Older release")), VersionText.releaseCves(content, "12.0.40"));
+
+        String prefixed = content.replace("jetty-12.0.41-SNAPSHOT", "jetty-12.0.41 - 02 December 2026");
+        assertNull(VersionText.insertSection(prefixed, ENTRY, "12.0.41"));
     }
 }

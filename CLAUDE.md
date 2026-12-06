@@ -95,17 +95,20 @@ Categories come from the config `categories` (defaults in `Category.DEFAULTS`). 
 category with no labels takes the rest. Labels are compared ignoring case.
 
 CVEs usually have no public issue or PR, so they are given by hand: the `cveFile` / `--cve_file` file (one
-`CVE-YYYY-NNNN - desc` per line), plus the ` - FIX: CVE-...` lines in VERSION.txt. Both the lines waiting above the
-first release section and the ones already in this version's section count. The second kind matters because jetty runs
-`update-version-text` then `tag` back to back, and the first goal has already moved the waiting lines into the section.
-In the plugin the version comes from the current tag when one is given, else from `releaseVersion`
-(`AbstractReleaseToolsPlugin.projectVersion`). `VersionText.insertSection` adds the section under the `-SNAPSHOT` line
-if there is one, otherwise at the top, and does nothing if this version already has a section.
+`CVE-YYYY-NNNN - desc` per line), plus the ` - FIX: CVE-...` lines in VERSION.txt: the ones in this version's section,
+or, while it has no section yet, the ones waiting above the first release section. jetty runs `update-version-text`
+then `tag` back to back, and the first goal has already moved the waiting lines into the section.
+In the plugin the version comes from the current ref when it is a release tag, else from `releaseVersion`
+(`AbstractReleaseToolsPlugin.projectVersion`). `VersionText.insertSection` puts the section in place of this version's
+`-SNAPSHOT` line (jetty's release script runs it while VERSION.txt still starts with that line), under any other
+`-SNAPSHOT` line, or else at the top. It does nothing if this version already has a section. Older headers carry the
+`jetty-` prefix (`jetty-10.0.26 - 14 August 2025`), and both forms count as sections.
 
 ## Config
 
 JSON read by Gson with snake_case names (`Config.loadConfig`). Keys left out keep the field defaults. There is one file
 per Jetty line: `webtide-release-tools-api/configs/config-<line>.json` for the CLI, and jetty.project's own
 `build/release-tools-config.json` on each branch for the Maven plugin. `branch` must be the line's branch
-(`jetty-12.0.x`): PRs must target it, and `branch_regex_exclusions` drop commits already shipped on older lines
-(merge-ups).
+(`jetty-12.0.x`): PRs must target it. The `tag` and `update-version-text` goals ignore it and use the checked-out
+branch, unless `-Dwebtide.release.tools.branch` is set. `branch_regex_exclusions` are meant to drop commits already
+shipped on older lines (merge-ups), but `newStringPredicate` ANDs the regexes, so with two or more nothing is dropped.

@@ -85,4 +85,13 @@ public class ConfigTest
         assertEquals(new Category("Fixes", List.of("bug")), config.getCategories().get(0));
         assertTrue(config.getCategories().get(1).isCatchAll());
     }
+
+    @Test
+    public void testBareVersion()
+    {
+        Config config = new Config();
+        assertEquals("12.0.40", config.bareVersion("jetty-12.0.40"));
+        assertEquals("12.0.40", config.bareVersion("refs/tags/jetty-12.0.40"));
+        assertEquals("12.0.40", config.bareVersion("12.0.40"));
+    }
 }

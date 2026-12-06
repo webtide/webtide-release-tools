@@ -34,7 +34,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 import java.util.function.Function;
@@ -358,18 +357,21 @@ public class GitHubApi
     {
         Set<Integer> numbers = new HashSet<>();
         JsonObject root = JsonParser.parseString(body).getAsJsonObject();
-        JsonObject repository = Optional.ofNullable(root.getAsJsonObject("data"))
-            .map(d -> d.getAsJsonObject("repository"))
-            .orElse(null);
-        JsonElement pr = repository == null ? null : repository.get("pullRequest");
-        if (pr == null || !pr.isJsonObject())
+        // an error reply (timeout, rate limit, not a PR) has nulls in it and closes nothing
+        if (!(root.get("data") instanceof JsonObject data)
+            || !(data.get("repository") instanceof JsonObject repository)
+            || !(repository.get("pullRequest") instanceof JsonObject pr)
+            || !(pr.get("closingIssuesReferences") instanceof JsonObject closing)
+            || !(closing.get("nodes") instanceof JsonArray nodes))
             return numbers;
-        // a PR can close issues in other repos too (Fixes other/repo#12), keep only ours
+        // a PR can close issues in other repos too (Fixes other/repo#12), keep only ours.
+        // An issue the token can't see comes back as null.
         String self = repository.get("nameWithOwner").getAsString();
-        for (JsonElement node : pr.getAsJsonObject().getAsJsonObject("closingIssuesReferences").getAsJsonArray("nodes"))
+        for (JsonElement node : nodes)
         {
-            JsonObject issue = node.getAsJsonObject();
-            if (self.equals(issue.getAsJsonObject("repository").get("nameWithOwner").getAsString()))
+            if (node instanceof JsonObject issue
+                && issue.get("repository") instanceof JsonObject repo
+                && self.equals(repo.get("nameWithOwner").getAsString()))
                 numbers.add(issue.get("number").getAsInt());
         }
         return numbers;

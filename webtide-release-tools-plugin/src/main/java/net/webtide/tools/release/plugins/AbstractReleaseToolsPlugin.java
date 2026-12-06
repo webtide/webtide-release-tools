@@ -64,7 +64,9 @@ public abstract class AbstractReleaseToolsPlugin extends AbstractMojo
     protected String projectVersion() throws MojoExecutionException
     {
         Config config = buildConfig();
-        return config.bareVersion(config.getRefVersionCurrent() != null ? config.getRefVersionCurrent() : releaseVersion);
+        String ref = config.bareVersion(config.getRefVersionCurrent());
+        // the current ref only gives the version when it is a release tag, not a branch, HEAD or a sha
+        return ref != null && ref.matches("\\d+\\.\\d+\\.\\d+.*") ? ref : config.bareVersion(releaseVersion);
     }
 
     public void doExecute() throws MojoExecutionException

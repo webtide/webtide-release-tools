@@ -99,5 +99,18 @@ public class CrossReferenceTest
             {"data":{"repository":{"pullRequest":null}},"errors":[{"type":"NOT_FOUND"}]}
             """;
         assertEquals(Set.of(), GitHubApi.loadClosingIssues(notPr));
+
+        // error replies must not stop the whole run
+        assertEquals(Set.of(), GitHubApi.loadClosingIssues("{\"data\":null,\"errors\":[{\"message\":\"timeout\"}]}"));
+        assertEquals(Set.of(), GitHubApi.loadClosingIssues("{\"data\":{\"repository\":null}}"));
+        assertEquals(Set.of(), GitHubApi.loadClosingIssues("{\"errors\":[{\"type\":\"RATE_LIMITED\"}]}"));
+
+        // an issue the token can't see comes back as null
+        String hidden = """
+            {"data":{"repository":{"nameWithOwner":"jetty/jetty.project","pullRequest":{"closingIssuesReferences":{"nodes":[
+              null,
+              {"number":13263,"repository":{"nameWithOwner":"jetty/jetty.project"}}]}}}}}
+            """;
+        assertEquals(Set.of(13263), GitHubApi.loadClosingIssues(hidden));
     }
 }

@@ -265,10 +265,12 @@ public class Config
     }
 
     /**
-     * The version as VERSION.txt writes it: jetty-12.0.40 becomes 12.0.40.
+     * The version as VERSION.txt writes it: jetty-12.0.40 and refs/tags/jetty-12.0.40 become 12.0.40.
      */
     public String bareVersion(String version)
     {
+        if (version != null)
+            version = version.replaceFirst("^refs/tags/", "");
         if (version != null && releaseTagPrefix != null && version.startsWith(releaseTagPrefix))
             return version.substring(releaseTagPrefix.length());
         return version;

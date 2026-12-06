@@ -614,12 +614,18 @@ public class ChangelogTool implements AutoCloseable
      * "Older" means by commit time, not git history: releases are merged back as squashed PRs,
      * so a release tag is usually not in the history of the next release.
      */
+    // jetty-12.0.41, or the older 9.4 form jetty-9.4.57.v20241219, the patch number in group 1
+    static Pattern releaseTagPattern(String prefix, String line)
+    {
+        return Pattern.compile(Pattern.quote(prefix + line + ".") + "(\\d+)(?:\\.v\\d{8})?");
+    }
+
     private String findPriorReleaseTag(RevCommit current) throws IOException
     {
         Matcher line = Pattern.compile("(\\d+)\\.(\\d+)\\.x").matcher(String.valueOf(branch));
         if (!line.find())
             throw new ChangelogException("Unable to guess the release line from branch " + branch + ", set the prior version tag");
-        Pattern releaseTag = Pattern.compile(Pattern.quote(releaseTagPrefix + line.group(1) + "." + line.group(2) + ".") + "(\\d+)");
+        Pattern releaseTag = releaseTagPattern(releaseTagPrefix, line.group(1) + "." + line.group(2));
 
         String prior = null;
         int priorPatch = -1;
