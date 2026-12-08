@@ -14,50 +14,50 @@ package net.webtide.tools.release.plugins;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.StandardOpenOption;
-import java.util.List;
-import java.util.stream.Collectors;
 
-import net.webtide.tools.release.WriteVersionTagText;
+import net.webtide.tools.release.VersionText;
+import net.webtide.tools.release.WriteOutput;
+import net.webtide.tools.release.WriteVersionEntry;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.LifecyclePhase;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+
+/**
+ * Adds the release section to VERSION.txt, and writes the tag message like the tag goal.
+ * The section goes under the -SNAPSHOT line if there is one, otherwise at the top.
+ * Running it again for the same version does nothing.
+ */
 @Mojo(name = "update-version-text", defaultPhase = LifecyclePhase.PACKAGE, threadSafe = true)
 public class UpdateVersionTextMojo extends TagMojo
 {
 
     /**
-     * The original VERSION.txt file.
+     * The VERSION.txt file to update.
      */
     @Parameter(property = "version.text.input.file", defaultValue = "./VERSION.txt")
     protected File originalVersionTextOutputFile;
 
-    /**
-     * The generated VERSION.txt file.
-     */
-    @Parameter(property = "version.text.output.file", defaultValue = "${project.build.directory}/VERSION.txt")
-    protected File versionTextOutputFile;
-
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException
     {
+        buildConfig().getOutputTypes().add(WriteOutput.Type.VERSION_ENTRY);
         super.execute();
         try
         {
-            Files.deleteIfExists(versionTextOutputFile.toPath());
-            Path versionTagOutputFile = projectBuildDirectory.toPath().resolve(WriteVersionTagText.FILENAME);
-            Files.write(versionTextOutputFile.toPath(), Files.readAllBytes(versionTagOutputFile), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
-            Files.writeString(versionTextOutputFile.toPath(), "\n", StandardOpenOption.APPEND);
-            Files.write(versionTextOutputFile.toPath(), Files.readAllBytes(originalVersionTextOutputFile.toPath()), StandardOpenOption.APPEND);
-            Files.move(versionTextOutputFile.toPath(), originalVersionTextOutputFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
-
+            Path versionText = originalVersionTextOutputFile.toPath();
+            String entry = Files.readString(projectBuildDirectory.toPath().resolve(WriteVersionEntry.FILENAME), UTF_8);
+            String bareVersion = projectVersion();
+            String updated = VersionText.insertSection(Files.readString(versionText, UTF_8), entry, bareVersion);
+            if (updated == null)
+                getLog().info(versionText + " already has a " + bareVersion + " section, leaving it as is");
+            else
+                Files.writeString(versionText, updated, UTF_8);
         }
         catch (IOException e)
         {

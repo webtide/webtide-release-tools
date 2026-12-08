@@ -31,5 +31,7 @@ public enum Skip
     // Issue/PR has no relevant commits (either no commits, or only commits that are skipped)
     NO_RELEVANT_COMMITS,
     // Referenced Git Object is missing
-    GIT_OBJ_MISSING;
+    GIT_OBJ_MISSING,
+    // Commit is from a bot (like dependabot)
+    BOT_AUTHOR;
 }

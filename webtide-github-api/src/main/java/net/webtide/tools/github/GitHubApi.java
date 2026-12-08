@@ -31,9 +31,11 @@ import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -41,6 +43,7 @@ import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
 import com.google.common.base.Strings;
+import com.google.common.hash.Hashing;
 import com.google.common.io.CharStreams;
 import com.google.gson.FieldNamingPolicy;
 import com.google.gson.Gson;
@@ -48,6 +51,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import net.webtide.tools.github.cache.MemoryCache;
 import net.webtide.tools.github.gson.ISO8601TypeAdapter;
 import org.slf4j.Logger;
@@ -282,11 +286,14 @@ public class GitHubApi
         return gson.fromJson(body, User.class);
     }
 
-    /**
-     * Note: does not participate in cache
-     */
     public String graphql(String query) throws IOException, InterruptedException
     {
+        // cache by query, so a second run doesn't ask GitHub again
+        String cachePath = "/graphql/" + Hashing.sha256().hashString(query, UTF_8);
+        String cached = cache.getCached(cachePath);
+        if (cached != null)
+            return cached;
+
         Map<String, String> map = new HashMap<>();
         map.put("query", query);
 
@@ -305,7 +312,9 @@ public class GitHubApi
             LOG.warn("Failed Response: {}", response.body());
             throw new GitHubApiException("Unable to " + request.method() + " to " + request.uri() + ": status code: " + response.statusCode());
         }
-        cache.save("/graphql", response.body());
+        // don't cache errors, they may go away (rate limit, timeout)
+        if (!gson.fromJson(response.body(), JsonObject.class).has("errors"))
+            cache.save(cachePath, response.body());
         return response.body();
     }
 
@@ -330,9 +339,48 @@ public class GitHubApi
         return loadCrossReferences(body);
     }
 
+    /**
+     * The issues this PR closes, as GitHub sees them (any keyword, any case, issue links).
+     * Empty if it closes none.
+     */
+    public Set<Integer> pullRequestClosingIssues(String repoOwner, String repoName, int prNum) throws IOException, InterruptedException
+    {
+        Map<String, String> optionMap = new HashMap<>();
+        optionMap.put("OWNER", repoOwner);
+        optionMap.put("REPOSITORY", repoName);
+        optionMap.put("PRNUM", Integer.toString(prNum));
+        String query = loadQuery("/graphql-templates/query-pr-closing-issues.graphql", optionMap);
+        return loadClosingIssues(graphql(query));
+    }
+
+    protected static Set<Integer> loadClosingIssues(String body)
+    {
+        Set<Integer> numbers = new HashSet<>();
+        JsonObject root = JsonParser.parseString(body).getAsJsonObject();
+        // an error reply (timeout, rate limit, not a PR) has nulls in it and closes nothing
+        if (!(root.get("data") instanceof JsonObject data)
+            || !(data.get("repository") instanceof JsonObject repository)
+            || !(repository.get("pullRequest") instanceof JsonObject pr)
+            || !(pr.get("closingIssuesReferences") instanceof JsonObject closing)
+            || !(closing.get("nodes") instanceof JsonArray nodes))
+            return numbers;
+        // a PR can close issues in other repos too (Fixes other/repo#12), keep only ours.
+        // An issue the token can't see comes back as null.
+        String self = repository.get("nameWithOwner").getAsString();
+        for (JsonElement node : nodes)
+        {
+            if (node instanceof JsonObject issue
+                && issue.get("repository") instanceof JsonObject repo
+                && self.equals(repo.get("nameWithOwner").getAsString()))
+                numbers.add(issue.get("number").getAsInt());
+        }
+        return numbers;
+    }
+
     public IssueEvents issueEvents(String repoOwner, String repoName, int issueNum) throws IOException, InterruptedException
     {
-        String path = String.format("/repos/%s/%s/issues/%d/events", repoOwner, repoName, issueNum);
+        // shortcut: only the first 100 events, add paging if an issue ever has more
+        String path = String.format("/repos/%s/%s/issues/%d/events?per_page=100", repoOwner, repoName, issueNum);
         String body = getCachedBody(path, (requestBuilder) ->
             requestBuilder.GET()
                 .header("Accept", "application/vnd.github.v3+json")
@@ -425,7 +473,8 @@ public class GitHubApi
 
     public PullRequestCommits pullRequestCommits(String repoOwner, String repoName, int prNum) throws IOException, InterruptedException
     {
-        String path = String.format("/repos/%s/%s/pulls/%d/commits", repoOwner, repoName, prNum);
+        // shortcut: only the first 100 commits, add paging if a PR ever has more
+        String path = String.format("/repos/%s/%s/pulls/%d/commits?per_page=100", repoOwner, repoName, prNum);
         String body = getCachedBody(path, (requestBuilder) ->
             requestBuilder.GET()
                 .header("Accept", "application/vnd.github.v3+json")

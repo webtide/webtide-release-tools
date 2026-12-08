@@ -15,11 +15,16 @@ package net.webtide.tools.release;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.regex.Matcher;
 
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.transport.RemoteConfig;
 import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class ChangelogToolTest
 {
@@ -43,5 +48,21 @@ public class ChangelogToolTest
                 });
             }
         }
+    }
+
+    @Test
+    public void testReleaseTagPattern()
+    {
+        Matcher plain = ChangelogTool.releaseTagPattern("jetty-", "12.0").matcher("jetty-12.0.41");
+        assertTrue(plain.matches());
+        assertEquals("41", plain.group(1));
+
+        // older 9.4 tags carry a date
+        Matcher dated = ChangelogTool.releaseTagPattern("jetty-", "9.4").matcher("jetty-9.4.57.v20241219");
+        assertTrue(dated.matches());
+        assertEquals("57", dated.group(1));
+
+        assertFalse(ChangelogTool.releaseTagPattern("jetty-", "12.0").matcher("jetty-12.0.41-beta1").matches());
+        assertFalse(ChangelogTool.releaseTagPattern("jetty-", "12.0").matcher("jetty-12.0.4.webtide-01").matches());
     }
 }

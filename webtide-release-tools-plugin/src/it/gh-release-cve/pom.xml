@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>net.webtide.tools.it</groupId>
+  <artifactId>gh-release-cve</artifactId>
+  <!-- 1.0.1 is out, the pom is already on the next version -->
+  <version>1.0.2-SNAPSHOT</version>
+  <packaging>pom</packaging>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>@project.groupId@</groupId>
+        <artifactId>@project.artifactId@</artifactId>
+        <version>@project.version@</version>
+        <configuration>
+          <configFile>${project.basedir}/release-tools-config.json</configFile>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

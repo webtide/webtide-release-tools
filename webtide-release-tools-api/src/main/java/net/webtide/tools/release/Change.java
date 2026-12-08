@@ -12,10 +12,13 @@
 
 package net.webtide.tools.release;
 
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -34,11 +37,30 @@ public class Change
     private IssueType refType = IssueType.UNKNOWN;
     private Set<Integer> refsAssociated;
     private String refTitle;
-    private Set<String> labels = new HashSet<>();
+    private Set<String> labels = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
 
     public Change(int number)
     {
         this.number = number;
+    }
+
+    public boolean isDependency()
+    {
+        return hasLabel("dependencies");
+    }
+
+    /**
+     * The community authors as " (@a, @b)", or "" if only committers worked on it.
+     */
+    public String communitySuffix()
+    {
+        List<String> names = authors.stream()
+            .filter(Predicate.not(Author::committer))
+            .map(Author::toNiceName)
+            .distinct()
+            .sorted()
+            .toList();
+        return names.isEmpty() ? "" : " (" + String.join(", ", names) + ")";
     }
 
     private static String cleanupTitle(String rawTitle)
@@ -158,7 +180,14 @@ public class Change
         return skip;
     }
 
-    public void normalize(IssueType titlePriority)
+    /**
+     * Pick the issue or PR this change is listed under.
+     *
+     * @param titlePriority issues first or PRs first
+     * @param declaredRefs issues a commit or PR says it fixes (Fixes #N). They win over issues
+     * that are only mentioned. After that the lowest number wins, so the pick never changes.
+     */
+    public void normalize(IssueType titlePriority, Set<Integer> declaredRefs)
     {
         if (hasIssues())
         {
@@ -170,7 +199,7 @@ public class Change
                     // Mixed: PR First approach
                     if (!normalizeRefByPR(true))
                     {
-                        if (!normalizeRefByIssue())
+                        if (!normalizeRefByIssue(declaredRefs))
                         {
                             skip = true;
                         }
@@ -179,7 +208,7 @@ public class Change
                 else if (titlePriority == IssueType.ISSUE)
                 {
                     // Mixed: Issue First approach
-                    if (!normalizeRefByIssue())
+                    if (!normalizeRefByIssue(declaredRefs))
                     {
                         if (!normalizeRefByPR(true))
                         {
@@ -191,7 +220,7 @@ public class Change
             else
             {
                 // Issue Unique approach
-                if (!normalizeRefByIssue())
+                if (!normalizeRefByIssue(declaredRefs))
                     skip = true;
             }
         }
@@ -225,11 +254,12 @@ public class Change
             '}';
     }
 
-    private boolean normalizeRefByIssue()
+    private boolean normalizeRefByIssue(Set<Integer> declaredRefs)
     {
         Optional<NumTitle> ref = issues.stream()
             .filter(Predicate.not(NumTitle::isSkipped))
-            .findFirst();
+            .min(Comparator.comparing((NumTitle issue) -> !declaredRefs.contains(issue.getNumber()))
+                .thenComparingInt(NumTitle::getNumber));
         if (ref.isPresent())
         {
             NumTitle issue = ref.get();
@@ -250,7 +280,7 @@ public class Change
     {
         Optional<NumTitle> ref = pullRequests.stream()
             .filter(Predicate.not(NumTitle::isSkipped))
-            .findFirst();
+            .min(Comparator.comparingInt(NumTitle::getNumber));
         if (ref.isPresent())
         {
             NumTitle pr = ref.get();

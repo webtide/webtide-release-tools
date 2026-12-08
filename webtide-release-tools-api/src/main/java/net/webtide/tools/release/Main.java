@@ -12,9 +12,6 @@
 
 package net.webtide.tools.release;
 
-import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
-
 public class Main
 {
     public static void main(String[] args) throws Exception
@@ -31,19 +28,10 @@ public class Main
 
             FS.ensureDirectoryExists(config.outputPath);
 
-            String projectVersion = config.getRefVersionCurrent();
-            ZonedDateTime versionDate = tool.getCurrentVersionCommitterWhen();
-            DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd MMMM yyyy");
-            String date = formatter.format(versionDate);
-
             if (config.getOutputTypes().isEmpty())
                 config.getOutputTypes().add(WriteOutput.Type.MARKDOWN);
 
-            ChangeMetadata saveRequest = new ChangeMetadata(config,
-                projectVersion,
-                date,
-                tool.getChangelog());
-            tool.save(saveRequest);
+            tool.save(ChangeMetadata.of(config, tool, config.getRefVersionCurrent()));
             System.out.printf("Wrote changelog to %s%n", config.outputPath.toAbsolutePath());
         }
     }

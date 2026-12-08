@@ -1,0 +1,15 @@
+{
+  repository(owner: "@OWNER@", name: "@REPOSITORY@") {
+    nameWithOwner
+    pullRequest(number: @PRNUM@) {
+      closingIssuesReferences(first: 50) {
+        nodes {
+          number
+          repository {
+            nameWithOwner
+          }
+        }
+      }
+    }
+  }
+}
