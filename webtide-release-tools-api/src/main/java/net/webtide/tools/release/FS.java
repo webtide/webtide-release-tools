@@ -34,6 +34,6 @@ public class FS
             throw new IOException("Unable to create directory (conflicts with file of same name): " + dir);
         }
 
-        Files.createDirectory(dir);
+        Files.createDirectories(dir);
     }
 }
